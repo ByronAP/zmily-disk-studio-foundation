@@ -226,7 +226,8 @@ fn algorithm_for_hex_length(length: usize) -> Result<ChecksumAlgorithm, Checksum
     }
 }
 
-fn encode_hex(bytes: &[u8]) -> String {
+/// Encode bytes as lowercase hexadecimal, preserving leading zeroes.
+pub fn encode_hex(bytes: &[u8]) -> String {
     const DIGITS: &[u8; 16] = b"0123456789abcdef";
     let mut encoded = String::with_capacity(bytes.len() * 2);
     for byte in bytes {
@@ -241,6 +242,12 @@ mod tests {
     use std::{cell::Cell, io::Cursor};
 
     use super::*;
+
+    #[test]
+    fn hexadecimal_encoding_preserves_zeroes_and_lowercase() {
+        assert_eq!(encode_hex(&[0, 1, 15, 16, 171, 255]), "00010f10abff");
+        assert_eq!(encode_hex(&[]), "");
+    }
 
     #[test]
     fn standard_vectors_are_calculated_in_one_pass() {

@@ -137,6 +137,29 @@ pub fn unhidden(byte: u8) -> Option<u8> {
     is_hidden(byte).then(|| byte - 0x10)
 }
 
+/// The hidden type a visible byte corresponds to, if it has one.
+///
+/// The inverse of [`unhidden`], and deliberately not "add 0x10 to anything":
+/// only the FAT and IFS family have a defined hidden counterpart. Adding the
+/// offset to, say, `0x83` produces `0x93`, which is not a hidden Linux
+/// partition — it is a different type byte entirely, and writing it would
+/// misdescribe the partition to every tool that reads the table.
+pub fn hidden(byte: u8) -> Option<u8> {
+    matches!(
+        byte,
+        FAT12
+            | FAT16_SMALL
+            | EXTENDED_CHS
+            | FAT16B
+            | IFS
+            | FAT32_CHS
+            | FAT32_LBA
+            | FAT16B_LBA
+            | EXTENDED_LBA
+    )
+    .then(|| byte + 0x10)
+}
+
 /// Whether a type byte marks one half of a fault-tolerant mirrored set.
 ///
 /// Operating on one half of a mirror without the volume manager's knowledge is
@@ -234,6 +257,46 @@ mod tests {
         assert_eq!(unhidden(0x11), Some(FAT12));
 
         assert_eq!(unhidden(FAT32_CHS), None, "a visible type is not hidden");
+    }
+
+    /// Hiding and unhiding are exact inverses over the family that has both
+    /// forms, and nothing else acquires a hidden spelling by arithmetic.
+    #[test]
+    fn hidden_and_unhidden_are_inverses_over_the_family_that_has_both() {
+        for visible in [
+            FAT12,
+            FAT16_SMALL,
+            EXTENDED_CHS,
+            FAT16B,
+            IFS,
+            FAT32_CHS,
+            FAT32_LBA,
+            FAT16B_LBA,
+            EXTENDED_LBA,
+        ] {
+            let hidden_byte = hidden(visible).expect("this family has a hidden form");
+            assert!(is_hidden(hidden_byte));
+            assert_eq!(unhidden(hidden_byte), Some(visible));
+        }
+
+        for other in [
+            LINUX_NATIVE,
+            LINUX_SWAP,
+            HFS_PLUS,
+            EFI_SYSTEM,
+            WINDOWS_RECOVERY,
+            EMPTY,
+        ] {
+            assert_eq!(
+                hidden(other),
+                None,
+                "{other:#04x} has no hidden counterpart"
+            );
+        }
+
+        // Already hidden is not hidden again: 0x17 + 0x10 is 0x27, Windows
+        // Recovery, which would silently retype a hidden NTFS partition.
+        assert_eq!(hidden(0x17), None);
     }
 
     #[test]
